@@ -1307,29 +1307,44 @@ function cpaRecentText(id){
   while(marks.length<3) marks.unshift('—');
   return marks.join(' ');
 }
+/* 採点バッジは「今採点した」直後だけ出す。過去の判定では出さない */
+let cpaJustGraded=null;
+function cpaClearJustGraded(){
+  if(cpaJustGraded&&cpaJustGraded.timer) clearTimeout(cpaJustGraded.timer);
+  cpaJustGraded=null;
+}
+function cpaSetJustGraded(id,kind){
+  cpaClearJustGraded();
+  const entry={id:id,kind:kind,timer:null};
+  entry.timer=setTimeout(()=>{ if(cpaJustGraded===entry){ cpaJustGraded=null; cpaRenderExtra(); } },1200);
+  cpaJustGraded=entry;
+}
 function cpaRecordResult(id,kind){
   const h=Array.isArray(cpaExtra.history[id])?cpaExtra.history[id]:[];
   h.push(kind); cpaExtra.history[id]=h.slice(-12);
   cpaExtra.lastResult[id]=kind; cpaSave();
+  cpaSetJustGraded(id,kind);
 }
 function cpaRenderExtra(){
   const badge=$('cpaBadge'), recent=$('cpaRecent');
   if(!currentList.length){
+    cpaClearJustGraded();
     if(badge) badge.hidden=true;
     if(recent) recent.style.display='none';
     card.classList.remove('cpa-result-got','cpa-result-retry','cpa-excluded-card');
     return;
   }
   const item=currentList[currentIndex];
+  if(cpaJustGraded&&cpaJustGraded.id!==item.id) cpaClearJustGraded();
   if(recent){ recent.style.display='block'; recent.innerHTML=''; const lb=document.createElement('span'); lb.className='cpa-recent-label'; lb.textContent='直近3回　'; const b=document.createElement('b'); b.textContent=cpaRecentText(item.id); recent.appendChild(lb); recent.appendChild(b); }
-  const lr=cpaExtra.lastResult[item.id];
-  const showBadge=!!showingAnswer && (lr==='got'||lr==='retry');
-  card.classList.toggle('cpa-result-got', showBadge&&lr==='got');
-  card.classList.toggle('cpa-result-retry', showBadge&&lr==='retry');
+  const just=cpaJustGraded?cpaJustGraded.kind:null;
+  const showBadge=!!showingAnswer && (just==='got'||just==='retry');
+  card.classList.toggle('cpa-result-got', showBadge&&just==='got');
+  card.classList.toggle('cpa-result-retry', showBadge&&just==='retry');
   card.classList.toggle('cpa-excluded-card', !!cpaExtra.excluded[item.id]);
   if(badge){
     badge.hidden=!showBadge;
-    if(showBadge){ badge.className='cpa-badge '+(lr==='got'?'got':'retry'); $('cpaBadgeText').textContent=(lr==='got'?'正解':'不正解'); }
+    if(showBadge){ badge.className='cpa-badge '+(just==='got'?'got':'retry'); $('cpaBadgeText').textContent=(just==='got'?'正解':'不正解'); }
   }
 }
 
@@ -1534,7 +1549,7 @@ function mark(kind){
   if(autoNext&&statusMap[item.id]&&currentIndex<currentList.length-1) go(1);
   if(item&&wasShowing){
     if(statusMap[item.id]===kind) cpaRecordResult(item.id,kind);
-    else if(cpaExtra.lastResult[item.id]){ delete cpaExtra.lastResult[item.id]; cpaSave(); }
+    else { cpaClearJustGraded(); if(cpaExtra.lastResult[item.id]){ delete cpaExtra.lastResult[item.id]; cpaSave(); } }
   }
   cpaRenderExtra();
 }
